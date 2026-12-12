@@ -354,6 +354,156 @@ const ViolationsPage = () => {
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
+  /* ── Export & Archive Handlers ──────────────────────────── */
+  const handleArchiveEvidence = async () => {
+    if (window.confirm('Are you sure you want to archive and clear all violation records from the database? This action cannot be undone.')) {
+      try {
+        await clearViolations();
+        await fetchViolations();
+      } catch (err) {
+        alert('Failed to archive violations: ' + (err?.response?.data?.message || err.message));
+      }
+    }
+  };
+
+  const handleExportCSV = () => {
+    if (!violations || violations.length === 0) {
+      alert('No violations available to export.');
+      return;
+    }
+    const headers = ['Incident ID', 'Timestamp (UTC)', 'Violation Type', 'Missing PPE', 'Camera / Source', 'Confidence', 'Details'];
+    const rows = violations.map((v) => [
+      `"EV-${v.id || ''}"`,
+      `"${v.timestamp ? new Date(v.timestamp).toLocaleString() : ''}"`,
+      `"${(v.violation_type || '').replace(/"/g, '""')}"`,
+      `"${(v.missing_ppe || '').replace(/"/g, '""')}"`,
+      `"${(v.camera_id || v.camera_name || v.source || '').replace(/"/g, '""')}"`,
+      `"${v.confidence != null ? Math.round(v.confidence * 100) + '%' : ''}"`,
+      `"${(v.details || '').replace(/"/g, '""')}"`,
+    ]);
+    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `SafeGuard_Violations_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportPDF = () => {
+    if (!violations || violations.length === 0) {
+      alert('No violations available to generate PDF report.');
+      return;
+    }
+
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+      window.print();
+      return;
+    }
+
+    const dateStr = new Date().toLocaleString();
+    const rowsHtml = violations.map((v) => `
+      <tr>
+        <td style="padding: 6px 8px; border: 1px solid #e2e8f0; text-align: center;">
+          ${v.screenshot_path ? `<img src="${window.location.origin}${v.screenshot_path}" style="width: 72px; height: 48px; object-fit: cover; border-radius: 3px; border: 1px solid #cbd5e1; display: block; margin: 0 auto;" alt="Evidence" />` : '<span style="color:#94a3b8; font-size:10px;">No Image</span>'}
+        </td>
+        <td style="padding: 8px 10px; border: 1px solid #e2e8f0; font-family: monospace;">EV-${v.id || '—'}</td>
+        <td style="padding: 8px 10px; border: 1px solid #e2e8f0;">${v.timestamp ? new Date(v.timestamp).toLocaleString() : '—'}</td>
+        <td style="padding: 8px 10px; border: 1px solid #e2e8f0; color: #dc2626; font-weight: 600;">${v.violation_type || 'Unknown'}</td>
+        <td style="padding: 8px 10px; border: 1px solid #e2e8f0;">${v.camera_id || v.camera_name || v.source || 'Camera 0'}</td>
+        <td style="padding: 8px 10px; border: 1px solid #e2e8f0; font-weight: bold; color: #ea580c;">${v.confidence != null ? Math.round(v.confidence * 100) + '%' : '—'}</td>
+      </tr>
+    `).join('');
+
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>SafeGuard AI - Incident Audit Report</title>
+        <style>
+          body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 30px; color: #1e293b; background: #fff; }
+          .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #FF6B00; padding-bottom: 12px; margin-bottom: 20px; }
+          .title { font-size: 22px; font-weight: 800; color: #0f172a; letter-spacing: -0.02em; }
+          .subtitle { font-size: 12px; color: #64748b; margin-top: 2px; }
+          .meta { font-size: 11px; color: #64748b; text-align: right; }
+          .stats-grid { display: flex; gap: 16px; margin-bottom: 20px; }
+          .stat-box { flex: 1; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px 16px; }
+          .stat-val { font-size: 22px; font-weight: 800; color: #FF6B00; }
+          .stat-lbl { font-size: 10px; text-transform: uppercase; color: #64748b; font-weight: 700; margin-top: 2px; }
+          table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; }
+          th { background: #f1f5f9; color: #334155; font-weight: 700; text-align: left; padding: 8px 10px; border: 1px solid #cbd5e1; font-size: 11px; }
+          .footer { margin-top: 30px; font-size: 11px; color: #94a3b8; text-align: center; border-top: 1px solid #e2e8f0; padding-top: 12px; }
+          @media print {
+            body { margin: 15px; }
+            @page { margin: 1cm; }
+          }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div>
+            <div class="title">SafeGuard AI — Safety Incident Audit Report</div>
+            <div class="subtitle">Autonomous Computer Vision PPE Compliance Log</div>
+          </div>
+          <div class="meta">
+            <div>Report Date: <strong>${dateStr}</strong></div>
+            <div>Reference: <strong>AUDIT-${Date.now().toString().slice(-6)}</strong></div>
+          </div>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-val">${total}</div>
+            <div class="stat-lbl">Total Logged Incidents</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val">${violations.filter(v => (v.missing_ppe || '').includes('Helmet')).length}</div>
+            <div class="stat-lbl">Missing Helmet</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val">${violations.filter(v => (v.missing_ppe || '').includes('Vest')).length}</div>
+            <div class="stat-lbl">Missing Safety Vest</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val">${violations.filter(v => (v.missing_ppe || '').includes('Mask')).length}</div>
+            <div class="stat-lbl">Missing Face Mask</div>
+          </div>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 80px; text-align: center;">EVIDENCE</th>
+              <th>INCIDENT ID</th>
+              <th>TIMESTAMP</th>
+              <th>VIOLATION TYPE</th>
+              <th>CAMERA / SOURCE</th>
+              <th>CONFIDENCE</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml}
+          </tbody>
+        </table>
+
+        <div class="footer">
+          SafeGuard AI &bull; Final Year Project &bull; Certified Automated Health &amp; Safety Compliance Audit
+        </div>
+        <script>
+          window.onload = function() {
+            setTimeout(function() { window.print(); }, 400);
+          };
+        </script>
+      </body>
+      </html>
+    `);
+    printWindow.document.close();
+  };
+
   return (
     <>
       <div className="flex h-full overflow-hidden" style={{ background: 'var(--color-background)' }}>
@@ -466,19 +616,29 @@ const ViolationsPage = () => {
               </div>
             </div>
             <div className="flex gap-2">
-              {[
-                { icon: 'delete', label: 'Archive Evidence' },
-                { icon: 'download', label: 'Export CSV' },
-              ].map(({ icon, label }) => (
-                <button key={label} className="flex items-center gap-2 px-4 py-2 rounded font-body-sm transition-colors hover:text-on-surface" style={{ border: '1px solid var(--color-outline)', color: 'var(--color-on-surface-variant)', background: 'transparent', fontSize: '13px' }}>
-                  <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>{icon}</span>
-                  {label}
-                </button>
-              ))}
               <button
-                onClick={() => { if (window.confirm('Clear all violations?')) clearViolations().then(fetchViolations); }}
+                onClick={handleArchiveEvidence}
+                className="flex items-center gap-2 px-3 py-2 rounded font-body-sm transition-colors hover:text-red-400 hover:border-red-400"
+                style={{ border: '1px solid var(--color-outline)', color: 'var(--color-on-surface-variant)', background: 'transparent', fontSize: '12px' }}
+                title="Archive and clear all violation records from database"
+              >
+                <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>delete</span>
+                Archive Evidence
+              </button>
+              <button
+                onClick={handleExportCSV}
+                className="flex items-center gap-2 px-3 py-2 rounded font-body-sm transition-colors hover:text-on-surface hover:border-orange-400"
+                style={{ border: '1px solid var(--color-outline)', color: 'var(--color-on-surface-variant)', background: 'transparent', fontSize: '12px' }}
+                title="Download CSV spreadsheet"
+              >
+                <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>download</span>
+                Export CSV
+              </button>
+              <button
+                onClick={handleExportPDF}
                 className="flex items-center gap-2 px-4 py-2 rounded font-body-sm font-bold transition-opacity hover:opacity-90"
-                style={{ background: '#FF6B00', color: '#000', fontSize: '13px' }}
+                style={{ background: '#FF6B00', color: '#000', fontSize: '12px' }}
+                title="Generate and print printable PDF report"
               >
                 <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>picture_as_pdf</span>
                 Export PDF Report

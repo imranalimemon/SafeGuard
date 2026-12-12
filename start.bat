@@ -6,6 +6,11 @@ echo   SafeGuard AI -- Starting Up
 echo ============================================
 echo.
 
+REM Stop any lingering previous instances on ports 8000 and 5173
+echo [CLEANUP] Stopping existing servers on ports 8000 and 5173...
+for /f "tokens=5" %%a in ('netstat -aon ^| findstr :8000 ^| findstr LISTENING') do taskkill /f /pid %%a >nul 2>nul
+for /f "tokens=5" %%a in ('netstat -aon ^| findstr :5173 ^| findstr LISTENING') do taskkill /f /pid %%a >nul 2>nul
+
 REM Check if backend venv exists
 if exist "backend\venv\Scripts\activate.bat" (
     echo [BACKEND] Using virtual environment at backend\venv

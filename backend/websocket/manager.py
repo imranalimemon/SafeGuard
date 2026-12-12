@@ -82,20 +82,23 @@ def _build_capture(camera: Camera) -> cv2.VideoCapture:
     """Resolve a Camera row to an open cv2.VideoCapture. Caller is responsible
     for releasing it."""
     if camera.source_type == "webcam":
-        # url stores the integer index as a string; default to 0.
         idx = int(camera.url) if (camera.url and camera.url.isdigit()) else 0
-        # Prefer DirectShow on Windows — MSMF (the default) often returns
-        # `isOpened() == True` even when no real device is present, which
-        # makes the live stream silently show a black/empty frame.
         backend = cv2.CAP_DSHOW if sys.platform == "win32" else cv2.CAP_ANY
-        return cv2.VideoCapture(idx, backend)
-    # ip / rtsp — inject credentials if the row carries them and the URL
-    # doesn't already include them.
+        cap = cv2.VideoCapture(idx, backend)
+        if cap.isOpened():
+            cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+            cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+            cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+            cap.set(cv2.CAP_PROP_FPS, 30)
+        return cap
     url = camera.url or ""
     if camera.username and camera.password and "://" in url and "@" not in url.split("://", 1)[1]:
         scheme, rest = url.split("://", 1)
         url = f"{scheme}://{camera.username}:{camera.password}@{rest}"
-    return cv2.VideoCapture(url)
+    cap = cv2.VideoCapture(url)
+    if cap.isOpened():
+        cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+    return cap
 
 
 def _write_violations(camera: Camera, frame, detections, violations) -> tuple[int, list[dict]]:
@@ -204,29 +207,36 @@ async def websocket_endpoint(websocket: WebSocket, camera_id: int):
             manager.disconnect(websocket)
             return
 
+        frame_counter = 0
+        last_detections = []
+        last_violations = []
+
         while True:
             ret, frame = await loop.run_in_executor(None, cap.read)
             if not ret:
-                await asyncio.sleep(0.1)
+                await asyncio.sleep(0.01)
                 continue
 
-            # Inference is CPU-blocking — keep the event loop free.
-            detections = await loop.run_in_executor(None, det.detect, frame)
-            violations = compute_violations(detections)
+            frame_counter += 1
 
-            # Persist violations off-loop (uses its own SessionLocal).
-            if violations:
-                written, pending_alerts = await loop.run_in_executor(
-                    None, _write_violations, camera, frame, detections, violations
-                )
-                # Dispatch email/WhatsApp alerts from the async context
-                # so `trigger_alerts` (which is async) actually executes.
-                for vdata in pending_alerts:
-                    try:
+            # Run detection every 2 frames for smooth real-time 25-30 FPS without lag
+            if frame_counter % 2 == 1 or not last_detections:
+                detections = await loop.run_in_executor(None, det.detect, frame)
+                violations = compute_violations(detections)
+                last_detections = detections
+                last_violations = violations
+
+                if violations:
+                    written, pending_alerts = await loop.run_in_executor(
+                        None, _write_violations, camera, frame, detections, violations
+                    )
+                    # Non-blocking async alert dispatch so video feed never stutters
+                    for vdata in pending_alerts:
                         ss_path = vdata.get("screenshot_disk_path") or vdata.get("screenshot_path")
-                        await trigger_alerts(vdata, screenshot_path=ss_path)
-                    except Exception as e:
-                        print(f"[WS] alert trigger failed: {e}")
+                        asyncio.create_task(trigger_alerts(vdata, screenshot_path=ss_path))
+            else:
+                detections = last_detections
+                violations = last_violations
 
             annotated = annotate_frame(frame.copy(), detections, violations)
 

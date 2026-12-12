@@ -1,3 +1,4 @@
+import os
 """
 SafeGuard AI — Alert fan-out orchestrator.
 
@@ -19,6 +20,7 @@ from db.models import AlertLog
 from alerts.throttle import throttle
 from alerts.email_service import send_email_alert
 from alerts.whatsapp_service import send_whatsapp_alert
+from alerts.telegram_service import send_telegram_alert
 from config import settings
 from datetime import datetime
 
@@ -75,6 +77,10 @@ async def trigger_alerts(violation_data: dict, screenshot_path=None) -> dict:
     if settings.ENABLE_WHATSAPP_ALERTS and throttle.can_send("whatsapp", settings.WHATSAPP_COOLDOWN_SECONDS):
         tasks.append(("whatsapp", send_whatsapp_alert, violation_data, None))
 
+    telegram_user = getattr(settings, "ALERT_TELEGRAM_USER", None) or os.getenv("ALERT_TELEGRAM_USER")
+    if telegram_user and throttle.can_send("telegram", 30):
+        tasks.append(("telegram", send_telegram_alert, violation_data, None))
+
     results = {}
     if tasks:
         outcomes = await asyncio.gather(
@@ -96,8 +102,11 @@ async def trigger_alerts_test(channel: str) -> dict:
         ok = await _send_and_log("email", send_email_alert, payload, screenshot_path=None)
         transport = "debug" if settings.ALERT_DEBUG_MODE else "smtp"
     elif channel == "whatsapp":
-        ok = await _send_and_log("whatsapp", send_whatsapp_alert, payload)
-        transport = "debug" if settings.ALERT_DEBUG_MODE else "twilio"
+        ok = await _send_and_log("whatsapp", lambda p: send_whatsapp_alert(p, bypass_enabled_check=True), payload)
+        transport = "debug" if settings.ALERT_DEBUG_MODE else ("callmebot" if getattr(settings, "CALLMEBOT_API_KEY", "") else "whatsapp_gateway")
+    elif channel == "telegram":
+        ok = await _send_and_log("telegram", lambda p: send_telegram_alert(p), payload)
+        transport = "callmebot_telegram" 
     else:
         return {"ok": False, "message": f"Unknown channel: {channel}", "transport": "unknown"}
 

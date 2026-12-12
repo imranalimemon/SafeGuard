@@ -1,19 +1,36 @@
 ﻿# SafeGuard AI — PPE Detection & Safety Compliance System
 
-SafeGuard AI is a real-time Personal Protective Equipment (PPE) detection and safety compliance dashboard built for industrial workspaces. It runs a custom-trained YOLOv8s model (ONNX) to detect workers and flag safety violations — missing helmets, vests, or face masks — with instant email and WhatsApp alerts.
+**Final Year Project (FYP — Group 11) · Completed**
+
+SafeGuard AI is a real-time Personal Protective Equipment (PPE) detection and safety compliance dashboard built for industrial workspaces. It runs a custom-trained YOLOv8s model (ONNX Runtime) to detect workers and flag safety violations — missing helmets, safety vests, or face masks — with instant Email, WhatsApp, Telegram, and browser audio/voice alerts.
 
 **Stack:** FastAPI (Python) · React + Vite (JavaScript) · SQLite · ONNX Runtime · WebSocket
 
 ---
 
+## Model Performance (YOLOv8s — 100 Epochs)
+
+Measured from the final training run ([results.csv](fyp/training/metrics/results.csv)):
+
+| Metric | Value (Final Epoch) |
+|--------|---------------------|
+| **mAP@0.5** | **95.73%** (`0.95727`) |
+| **mAP@0.5:0.95** | **65.00%** (`0.65004`) |
+| **Precision** | **92.79%** (`0.92791`) |
+| **Recall** | **92.59%** (`0.92594`) |
+
+Training notebooks, hyperparameter configuration (`args.yaml`), and loss/mAP/PR curves are available under [`fyp/training/`](fyp/training/).
+
+---
+
 ## Features
 
-- **Real-time YOLOv8s Inference** — detects `Person`, `Helmet`, `Safety Vest`, `Face Mask` via WebSocket stream
-- **Compliance Logic** — IoU-based PPE→person association with per-class thresholds
-- **Instant Alerts** — Email (SMTP) and WhatsApp (Twilio) with smart cooldown throttling
-- **Interactive Dashboard** — live compliance rate, worker count, violations feed, stream viewer
-- **Upload Analysis** — frame-by-frame detection on images/videos with downloadable annotated output
-- **Violation History** — filterable logs, CSV export
+- **Real-time YOLOv8s Inference** — detects `Person`, `Helmet`, `Safety Vest`, and `Face Mask` with letterbox preprocessing, class-aware NMS, and configurable per-class confidence thresholds
+- **Compliance Logic** — IoU-based anatomical PPE→person association with person deduplication and cooldown throttling
+- **Multi-Channel Instant Alerts** — Email (SMTP), WhatsApp (CallMeBot / Twilio), Telegram (CallMeBot), plus in-browser industrial alarm chime & Web Speech API voice warning
+- **Interactive Dashboard** — live WebSocket stream viewer, camera selector, `TEST ALARM` & mute controls, and Emergency Stop modal
+- **Upload Analysis** — multi-file image/video detection with downloadable annotated output and lightbox image preview
+- **Violation History & Reporting** — filterable incident archive, CSV spreadsheet export, and printable PDF Safety Incident Audit Report
 
 ---
 
@@ -22,26 +39,34 @@ SafeGuard AI is a real-time Personal Protective Equipment (PPE) detection and sa
 ```
 SafeGuard/
 ├── backend/
-│   ├── alerts/           # Email & WhatsApp alert services
-│   ├── api/              # REST endpoints (/health, /upload, /violations, /stats, /cameras)
+│   ├── alerts/           # Email, WhatsApp (CallMeBot/Twilio), & Telegram alert services
+│   ├── api/              # REST endpoints (/health, /upload, /violations, /stats, /cameras, /settings)
 │   ├── db/               # SQLAlchemy models & SQLite engine
-│   ├── detection/        # YOLOv8s ONNX inference & CV2 frame annotator
+│   ├── detection/        # YOLOv8s ONNX inference (letterbox + class-aware NMS) & annotator
 │   ├── websocket/        # WebSocket live stream controller
-│   ├── best.onnx         # Pre-trained YOLOv8s model (42 MB)
+│   ├── best.onnx         # Pre-trained YOLOv8s model (42.7 MB)
 │   ├── main.py           # FastAPI entry point
 │   ├── config.py         # Settings loaded from .env
 │   ├── requirements.txt  # Python dependencies
 │   └── .env.example      # Environment template — copy to .env
 │
 ├── frontend/
+│   ├── public/           # Static assets including alert_chime.wav
 │   ├── src/
 │   │   ├── api/          # Axios API client
-│   │   ├── components/   # Sidebar, Navbar, shared UI
-│   │   ├── pages/        # Dashboard, Violations, Upload, Settings
+│   │   ├── components/   # Sidebar, Navbar (audio mute + emergency halt), shared UI
+│   │   ├── pages/        # Dashboard, Violations (CSV/PDF audit), Upload (lightbox), Settings
+│   │   ├── utils/        # Industrial audio chime & Web Speech warning utility
 │   │   └── App.jsx       # Router & app shell
 │   ├── vite.config.js    # Dev server + API proxy (→ localhost:8000)
 │   └── package.json
 │
+├── fyp/
+│   ├── reports/          # Final Proposal & Mid-Semester Progress Report
+│   └── training/         # Final YOLOv8s training notebooks, dataset prep scripts, metrics & curves
+│
+├── docs/                 # Architecture, API contract, database, & module documentation
+├── test_images/          # Sample test images
 ├── start.bat             # One-click launcher (Windows)
 ├── start.sh              # One-click launcher (Linux/macOS)
 ├── package.json          # Root — concurrently dev script
@@ -214,4 +239,13 @@ Interactive Swagger UI: `http://localhost:8000/docs`
 | `/api/violations` | GET | Paginated violation history |
 | `/api/stats/dashboard` | GET | Dashboard stats |
 | `/api/upload` | POST | Upload image/video for analysis |
+| `/api/settings/alerts/test-telegram` | POST | Send a test Telegram alert via CallMeBot |
 | `/ws/stream/{camera_id}` | WS | Live detection stream |
+
+---
+
+## FYP Deliverables Included
+
+All completed Final Year Project materials are organized under [`fyp/`](fyp/):
+- **Reports:** [`fyp/reports/`](fyp/reports/) — Final Proposal and Mid-Semester Progress Report
+- **Training & Metrics:** [`fyp/training/`](fyp/training/) — YOLOv8s training/evaluation notebooks, dataset preprocessing scripts, `args.yaml`, `results.csv`, and training/validation curves

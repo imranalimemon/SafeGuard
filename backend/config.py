@@ -70,6 +70,8 @@ class Settings:
 
     # ── WhatsApp Alerts ──
     ENABLE_WHATSAPP_ALERTS: bool = os.getenv("ENABLE_WHATSAPP_ALERTS", "false").lower() == "true"
+    WHATSAPP_PROVIDER: str = os.getenv("WHATSAPP_PROVIDER", "callmebot")
+    CALLMEBOT_API_KEY: str = os.getenv("CALLMEBOT_API_KEY", "")
     TWILIO_ACCOUNT_SID: str = os.getenv("TWILIO_ACCOUNT_SID", "")
     TWILIO_AUTH_TOKEN: str = os.getenv("TWILIO_AUTH_TOKEN", "")
     TWILIO_WHATSAPP_FROM: str = os.getenv("TWILIO_WHATSAPP_FROM", "+14155238886")

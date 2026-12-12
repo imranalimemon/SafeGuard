@@ -1,0 +1,28 @@
+============================================================
+FYP_Balanced_Dataset (AUGMENTED) FINAL REPORT
+============================================================
+  [OK] train: 12,092 images, 12,092 labels
+  [OK] valid: 1,511 images, 1,511 labels
+  [OK] test: 1,512 images, 1,512 labels
+
+--- TRAIN split class distribution ---
+  0: Face Mask         12,822 ( 13.7%)
+  1: Helmet            28,296 ( 30.2%)
+  2: Person            41,902 ( 44.7%)
+  3: Safety Vest       10,691 ( 11.4%)
+  TOTAL: 93,711
+  Imbalance ratio: 3.9x (was 8.5x)
+
+--- VALID split class distribution ---
+  0: Face Mask          1,516 ( 13.5%)
+  1: Helmet             3,453 ( 30.9%)
+  2: Person             5,027 ( 44.9%)
+  3: Safety Vest        1,195 ( 10.7%)
+  TOTAL: 11,191
+
+--- TEST split class distribution ---
+  0: Face Mask          1,602 ( 14.3%)
+  1: Helmet             3,302 ( 29.5%)
+  2: Person             4,993 ( 44.6%)
+  3: Safety Vest        1,296 ( 11.6%)
+  TOTAL: 11,193

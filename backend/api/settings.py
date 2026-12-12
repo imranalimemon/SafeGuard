@@ -107,3 +107,15 @@ async def test_whatsapp_alert():
     if result["transport"] == "debug":
         result["message"] = "Sent via local debug receiver — check the alert debug log."
     return result
+
+
+@router.post("/api/settings/alerts/test-telegram")
+async def test_telegram_alert():
+    """Send a test Telegram message via CallMeBot. Bypasses cooldown."""
+    from alerts.alert_manager import trigger_alerts_test
+    try:
+        result = await trigger_alerts_test("telegram")
+    except Exception as e:
+        logger.exception("[api.settings] test telegram failed")
+        return {"ok": False, "message": f"Failed: {e}", "transport": "none"}
+    return result

@@ -262,8 +262,23 @@ def compute_violations(detections: List[Dict], required_ppe: Optional[List[str]]
         canonical_required = ["Helmet", "Safety Vest", "Face Mask"]
 
     # Separate Person and PPE detections
-    persons = [d for d in detections if d.get("class_id") == settings.PERSON_CLASS_ID]
+    raw_persons = [d for d in detections if d.get("class_id") == settings.PERSON_CLASS_ID]
     ppes = [d for d in detections if d.get("class_id") != settings.PERSON_CLASS_ID]
+
+    # Filter duplicate person boxes (nested or double-detected persons)
+    deduped_persons = []
+    sorted_persons = sorted(raw_persons, key=lambda p: p.get("confidence", 0), reverse=True)
+    for p in sorted_persons:
+        is_dup = False
+        for kept in deduped_persons:
+            iou = compute_iou(p["bbox"], kept["bbox"])
+            contain = compute_containment(p["bbox"], kept["bbox"])
+            if iou > 0.35 or contain > 0.65:
+                is_dup = True
+                break
+        if not is_dup:
+            deduped_persons.append(p)
+    persons = deduped_persons
 
     # Pre-filter PPEs to only those relevant to requirements
     filtered_ppes = []

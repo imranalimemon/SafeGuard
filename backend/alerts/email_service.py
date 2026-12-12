@@ -78,7 +78,8 @@ async def send_email_alert(violation_data, screenshot_path=None):
         # Send via SMTP with STARTTLS
         with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15) as server:
             server.starttls()
-            server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
+            smtp_pwd = settings.SMTP_PASSWORD.replace(" ", "") if settings.SMTP_PASSWORD else ""
+            server.login(settings.SMTP_USER, smtp_pwd)
             server.send_message(msg)
 
         logger.info(f"[email] Alert sent successfully to {settings.ALERT_EMAIL_TO}")

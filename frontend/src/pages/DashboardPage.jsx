@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { getDashboardStats, listCameras } from '../api/client';
+import { playSafetyAlertSound, unlockAudio, playDirectAlarmChime } from '../utils/soundAlert';
 
 const SELECTED_CAMERA_KEY = 'sg_selected_camera';
 
@@ -183,6 +184,7 @@ const DashboardPage = () => {
   const [selectedCameraId, setSelectedCameraId] = useState(
     () => localStorage.getItem(SELECTED_CAMERA_KEY) || null
   );
+  const [soundToast, setSoundToast] = useState(null);
   const wsRef = useRef(null);
   const reconnectTimeoutRef = useRef(null);
   const intentionallyStoppedRef = useRef(false);
@@ -216,15 +218,22 @@ const DashboardPage = () => {
   /* ── stream ─────────────────────────── */
   const startStream = () => {
     if (!wsRef.current && selectedCameraId) {
+      unlockAudio();
       intentionallyStoppedRef.current = false;
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      wsRef.current = new WebSocket(`${protocol}//${window.location.host}/ws/stream/${selectedCameraId}`);
+      wsRef.current = new WebSocket(protocol + '//' + window.location.host + '/ws/stream/' + selectedCameraId);
       wsRef.current.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data);
-          if (data.frame) setFrame(`data:image/jpeg;base64,${data.frame}`);
+          if (data.frame) setFrame('data:image/jpeg;base64,' + data.frame);
           if (Array.isArray(data.detections)) setDetections(data.detections);
-        } catch { setFrame(`data:image/jpeg;base64,${event.data}`); }
+          const hasViolation = (Array.isArray(data.violations) && data.violations.length > 0) || 
+                              (data.stats && data.stats.violations > 0);
+          if (hasViolation) {
+            const missingText = data.violations?.[0]?.missing_ppe?.join(', ') || '';
+            playSafetyAlertSound(missingText);
+          }
+        } catch { setFrame('data:image/jpeg;base64,' + event.data); }
       };
       wsRef.current.onclose = () => {
         wsRef.current = null;
@@ -306,6 +315,18 @@ const DashboardPage = () => {
                   : cameras.map((c) => <option key={c.id} value={c.id} disabled={!c.enabled}>{c.name}{c.enabled ? '' : ' — disabled'}</option>)
                 }
               </select>
+              <button
+                onClick={() => {
+                  setSoundToast("🔊 Industrial Alarm Chime Active (880Hz / 1200Hz)");
+                  setTimeout(() => setSoundToast(null), 3500);
+                  playDirectAlarmChime('Helmet, Safety Vest');
+                }}
+                className="px-2.5 py-0.5 rounded font-data-label uppercase tracking-wider transition-all hover:brightness-110 active:scale-95 cursor-pointer"
+                style={{ background: '#FF6B00', color: '#000', border: '1px solid #FF6B00', fontSize: '11px', fontFamily: 'JetBrains Mono', fontWeight: 800 }}
+                title="Click to test loud industrial alarm chime"
+              >
+                🔊 TEST ALARM
+              </button>
               {!isStreaming ? (
                 <button onClick={startStream} disabled={!selectedCameraId}
                   className="px-3 py-0.5 rounded font-data-label uppercase tracking-wider transition-opacity hover:opacity-90 disabled:opacity-50"
@@ -433,6 +454,17 @@ const DashboardPage = () => {
           </div>
         </div>
       </aside>
+
+      {/* Sound Test Toast Notification */}
+      {soundToast && (
+        <div
+          className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-lg font-data-label flex items-center gap-2 shadow-2xl animate-fade-in"
+          style={{ background: '#FF6B00', color: '#000', fontWeight: 700, fontSize: '12px' }}
+        >
+          <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>volume_up</span>
+          <span>{soundToast}</span>
+        </div>
+      )}
     </div>
   );
 };
